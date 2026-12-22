@@ -14,6 +14,7 @@ import {
   XCircle,
   RefreshCw,
 } from "lucide-react";
+import { useMqttTelemetry } from "@/lib/mqtt/useMqttTelemetry";
 
 type Tab = "schedule" | "settings" | "history" | "device";
 
@@ -25,6 +26,7 @@ export default function AutomaticFeederClient({
   settingsContent: ReactNode;
 }) {
   const [activeTab, setActiveTab] = useState<Tab>("schedule");
+  const { connected, device, lastSeenAt } = useMqttTelemetry();
 
   const tabs = [
     { id: "schedule" as Tab, label: "Jadwal Pakan", icon: CalendarClock },
@@ -67,9 +69,7 @@ export default function AutomaticFeederClient({
   return (
     <div className="w-full min-w-0 space-y-6">
       <header>
-        <h1 className="text-3xl font-bold text-brand-900">
-          Automatic Feeder
-        </h1>
+        <h1 className="text-3xl font-bold text-brand-900">Automatic Feeder</h1>
         <p className="mt-1 text-stone-500">
           Pengaturan dan pengelolaan pemberian pakan otomatis.
         </p>
@@ -102,15 +102,11 @@ export default function AutomaticFeederClient({
 
       <div className="w-full min-w-0">
         {activeTab === "schedule" && (
-          <div className="w-full min-w-0 space-y-6">
-            {scheduleContent}
-          </div>
+          <div className="w-full min-w-0 space-y-6">{scheduleContent}</div>
         )}
 
         {activeTab === "settings" && (
-          <div className="w-full min-w-0 space-y-5">
-            {settingsContent}
-          </div>
+          <div className="w-full min-w-0 space-y-5">{settingsContent}</div>
         )}
 
         {activeTab === "history" && (
@@ -161,7 +157,12 @@ export default function AutomaticFeederClient({
               </div>
 
               <div className="mt-5">
-                {statusRow("Status perangkat", statusBadge(false))}
+                {statusRow(
+                  "Status perangkat",
+                  device
+                    ? statusBadge(device.status === "online")
+                    : "Menunggu data perangkat",
+                )}
               </div>
 
               <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -171,7 +172,9 @@ export default function AutomaticFeederClient({
                     Terakhir aktif
                   </div>
                   <p className="mt-2 font-medium text-stone-700">
-                    Belum tersedia
+                    {lastSeenAt
+                      ? lastSeenAt.toLocaleString("id-ID")
+                      : "Belum ada data"}
                   </p>
                 </div>
 
@@ -181,7 +184,7 @@ export default function AutomaticFeederClient({
                     Firmware
                   </div>
                   <p className="mt-2 font-medium text-stone-700">
-                    Belum tersedia
+                    {device?.firmware ?? "Belum tersedia"}
                   </p>
                 </div>
               </div>
@@ -204,13 +207,22 @@ export default function AutomaticFeederClient({
               </div>
 
               <div className="mt-5">
-                {statusRow("Status jaringan", statusBadge(false))}
-                {statusRow("SSID", "Belum tersedia")}
+                {statusRow(
+                  "Status jaringan",
+                  device?.wifiConnected === undefined
+                    ? "Menunggu data"
+                    : statusBadge(device.wifiConnected),
+                )}
+
+                {statusRow("SSID", device?.ssid ?? "Belum tersedia")}
+
                 {statusRow(
                   "Kekuatan sinyal",
                   <span className="inline-flex items-center gap-2">
                     <Signal size={16} />
-                    Belum tersedia
+                    {device?.rssi !== undefined
+                      ? `${device.rssi} dBm`
+                      : "Belum tersedia"}
                   </span>,
                 )}
               </div>
@@ -233,9 +245,12 @@ export default function AutomaticFeederClient({
               </div>
 
               <div className="mt-5">
-                {statusRow("Status broker", statusBadge(false))}
-                {statusRow("Alamat broker", "Belum dikonfigurasi")}
-                {statusRow("Port", "Belum dikonfigurasi")}
+                {statusRow("Status broker", statusBadge(connected))}
+                {statusRow(
+                  "Alamat broker",
+                  process.env.NEXT_PUBLIC_EMQX_HOST ?? "Belum dikonfigurasi",
+                )}
+                {statusRow("Port", "8084 (WebSocket TLS)")}
               </div>
 
               <div className="mt-5 border-t border-stone-100 pt-5">

@@ -1,0 +1,6 @@
+
+export const MQTT_TOPICS = {
+  STATUS: "kandang-kecil/device/status",
+  SENSORS: "kandang-kecil/device/sensors",
+  RTC: "kandang-kecil/device/rtc",
+} as const;
