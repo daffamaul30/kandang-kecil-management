@@ -1,12 +1,13 @@
-
 "use client";
 
 import { useState } from "react";
 import { Wheat, Power, HandHelping, LoaderCircle } from "lucide-react";
+import { useMqttTelemetry } from "@/lib/mqtt/useMqttTelemetry";
 
 export default function AutomaticFeederPanel() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
+  const { device } = useMqttTelemetry();
 
   const handleFeed = async () => {
     setLoading(true);
@@ -15,9 +16,7 @@ export default function AutomaticFeederPanel() {
     // Placeholder sebelum integrasi ESP32
     await new Promise((resolve) => setTimeout(resolve, 800));
 
-    setMessage(
-      "Kontrol pemberian pakan belum terhubung ke perangkat ESP32."
-    );
+    setMessage("Kontrol pemberian pakan belum terhubung ke perangkat ESP32.");
 
     setLoading(false);
   };
@@ -46,20 +45,32 @@ export default function AutomaticFeederPanel() {
       {/* STATUS PERANGKAT */}
       <section className="rounded-2xl border border-brand-100 bg-white p-5 shadow-soft">
         <div className="flex items-center gap-3">
-          <span className="rounded-xl bg-stone-100 p-3 text-stone-500">
+          <span
+            className={`rounded-xl p-3 ${
+              device?.status === "online"
+                ? "bg-green-50 text-green-600"
+                : "bg-stone-100 text-stone-500"
+            }`}
+          >
             <Power size={22} />
           </span>
 
           <div>
-            <h3 className="font-semibold text-brand-900">
-              Status Perangkat
-            </h3>
+            <h3 className="font-semibold text-brand-900">Status Perangkat</h3>
 
             <div className="mt-1 flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-stone-400" />
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  device?.status === "online" ? "bg-green-500" : "bg-stone-400"
+                }`}
+              />
 
               <p className="text-sm text-stone-500">
-                Belum terhubung
+                {device
+                  ? device.status === "online"
+                    ? "Terhubung"
+                    : "Offline"
+                  : "Menunggu data perangkat"}
               </p>
             </div>
           </div>
@@ -110,22 +121,16 @@ export default function AutomaticFeederPanel() {
             className="rounded-2xl border border-brand-100 bg-white p-5 shadow-soft"
           >
             <div className="flex items-center justify-between">
-              <h3 className="font-semibold text-brand-900">
-                Wadah {wadah}
-              </h3>
+              <h3 className="font-semibold text-brand-900">Wadah {wadah}</h3>
 
               <span className="rounded-xl bg-orange-50 p-2 text-orange-700">
                 <Wheat size={20} />
               </span>
             </div>
 
-            <p className="mt-5 text-sm text-stone-500">
-              Sisa pakan
-            </p>
+            <p className="mt-5 text-sm text-stone-500">Sisa pakan</p>
 
-            <p className="mt-1 text-3xl font-bold text-brand-900">
-              --%
-            </p>
+            <p className="mt-1 text-3xl font-bold text-brand-900">--%</p>
 
             <div className="mt-4 h-3 w-full overflow-hidden rounded-full bg-stone-100">
               <div
@@ -164,10 +169,7 @@ export default function AutomaticFeederPanel() {
 
             <tbody>
               <tr>
-                <td
-                  colSpan={4}
-                  className="py-6 text-center text-stone-400"
-                >
+                <td colSpan={4} className="py-6 text-center text-stone-400">
                   Riwayat pemberian pakan akan ditampilkan di sini.
                 </td>
               </tr>

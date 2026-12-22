@@ -250,7 +250,7 @@ export default function AutomaticFeederClient({
                   "Alamat broker",
                   process.env.NEXT_PUBLIC_EMQX_HOST ?? "Belum dikonfigurasi",
                 )}
-                {statusRow("Port", "8084 (WebSocket TLS)")}
+                {statusRow("Port", "8883")}
               </div>
 
               <div className="mt-5 border-t border-stone-100 pt-5">
