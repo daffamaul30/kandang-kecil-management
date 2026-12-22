@@ -19,8 +19,10 @@ type Tab = "schedule" | "settings" | "history" | "device";
 
 export default function AutomaticFeederClient({
   scheduleContent,
+  settingsContent,
 }: {
   scheduleContent: ReactNode;
+  settingsContent: ReactNode;
 }) {
   const [activeTab, setActiveTab] = useState<Tab>("schedule");
 
@@ -28,7 +30,7 @@ export default function AutomaticFeederClient({
     { id: "schedule" as Tab, label: "Jadwal Pakan", icon: CalendarClock },
     {
       id: "settings" as Tab,
-      label: "Pengaturan Pakan",
+      label: "Durasi Pemberian Pakan",
       icon: SlidersHorizontal,
     },
     { id: "history" as Tab, label: "Riwayat", icon: History },
@@ -55,20 +57,6 @@ export default function AutomaticFeederClient({
     </div>
   );
 
-  const infoCard = (icon: ReactNode, title: string, description: string) => (
-    <div className="rounded-xl border border-stone-100 bg-stone-50 p-4">
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-orange-600 shadow-sm">
-          {icon}
-        </div>
-        <div>
-          <p className="font-medium text-stone-800">{title}</p>
-          <p className="mt-1 text-sm text-stone-500">{description}</p>
-        </div>
-      </div>
-    </div>
-  );
-
   const statusRow = (label: string, value: ReactNode) => (
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 py-3 last:border-0">
       <span className="text-sm text-stone-500">{label}</span>
@@ -78,15 +66,15 @@ export default function AutomaticFeederClient({
 
   return (
     <div className="w-full min-w-0 space-y-6">
-      {/* HEADER */}
       <header>
-        <h1 className="text-3xl font-bold text-brand-900">Automatic Feeder</h1>
+        <h1 className="text-3xl font-bold text-brand-900">
+          Automatic Feeder
+        </h1>
         <p className="mt-1 text-stone-500">
           Pengaturan dan pengelolaan pemberian pakan otomatis.
         </p>
       </header>
 
-      {/* TAB NAVIGATION */}
       <div className="w-full min-w-0">
         <div className="flex w-full gap-2 overflow-x-auto rounded-xl bg-stone-100 p-1.5">
           {tabs.map((tab) => {
@@ -112,73 +100,19 @@ export default function AutomaticFeederClient({
         </div>
       </div>
 
-      {/* TAB CONTENT */}
       <div className="w-full min-w-0">
-        {/* JADWAL */}
         {activeTab === "schedule" && (
-          <div className="w-full min-w-0 space-y-6">{scheduleContent}</div>
-        )}
-
-        {/* PENGATURAN */}
-        {/* FEED SETTINGS */}
-        {activeTab === "settings" && (
-          <div className="w-full min-w-0 space-y-5">
-            <div>
-              <h2 className="text-lg font-semibold text-gray-900">
-                Pengaturan Durasi Motor
-              </h2>
-              <p className="text-sm text-gray-500">
-                Atur durasi motor untuk setiap wadah pakan secara terpisah.
-              </p>
-            </div>
-
-            <div className="grid w-full min-w-0 grid-cols-1 gap-4 md:grid-cols-2">
-              {/* WADAH 1 */}
-              <div className="rounded-2xl border border-gray-200 bg-white p-5">
-                <div className="flex items-center gap-3">
-                  <div className="rounded-xl bg-orange-50 p-3 text-orange-600">
-                    <Clock size={22} />
-                  </div>
-                  <div>
-                    <h3 className="font-semibold text-gray-900">
-                      Wadah Pakan 1
-                    </h3>
-                    <p className="text-sm text-gray-500">Durasi motor</p>
-                  </div>
-                </div>
-
-                <div className="mt-4 rounded-xl bg-gray-50 p-4">
-                  <p className="text-sm text-gray-500">
-                    Pengaturan durasi motor belum terhubung dengan perangkat.
-                  </p>
-                </div>
-              </div>
-
-              {/* WADAH 2 */}
-              <div className="rounded-2xl border border-gray-200 bg-white p-5">
-                <div className="flex items-center gap-3">
-                  <div className="rounded-xl bg-orange-50 p-3 text-orange-600">
-                    <Clock size={22} />
-                  </div>
-                  <div>
-                    <h3 className="font-semibold text-gray-900">
-                      Wadah Pakan 2
-                    </h3>
-                    <p className="text-sm text-gray-500">Durasi motor</p>
-                  </div>
-                </div>
-
-                <div className="mt-4 rounded-xl bg-gray-50 p-4">
-                  <p className="text-sm text-gray-500">
-                    Pengaturan durasi motor belum terhubung dengan perangkat.
-                  </p>
-                </div>
-              </div>
-            </div>
+          <div className="w-full min-w-0 space-y-6">
+            {scheduleContent}
           </div>
         )}
 
-        {/* RIWAYAT */}
+        {activeTab === "settings" && (
+          <div className="w-full min-w-0 space-y-5">
+            {settingsContent}
+          </div>
+        )}
+
         {activeTab === "history" && (
           <div className="w-full min-w-0">
             {sectionHeading(
@@ -203,7 +137,6 @@ export default function AutomaticFeederClient({
           </div>
         )}
 
-        {/* KONFIGURASI PERANGKAT */}
         {activeTab === "device" && (
           <div className="w-full min-w-0 space-y-6">
             {sectionHeading(
@@ -211,7 +144,6 @@ export default function AutomaticFeederClient({
               "Pantau konektivitas perangkat Automatic Feeder.",
             )}
 
-            {/* STATUS PERANGKAT */}
             <section className="rounded-2xl border border-stone-200 bg-white p-5">
               <div className="flex items-center gap-3">
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
@@ -255,7 +187,6 @@ export default function AutomaticFeederClient({
               </div>
             </section>
 
-            {/* WIFI */}
             <section className="rounded-2xl border border-stone-200 bg-white p-5">
               <div className="flex items-center gap-3">
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
@@ -285,7 +216,6 @@ export default function AutomaticFeederClient({
               </div>
             </section>
 
-            {/* MQTT */}
             <section className="rounded-2xl border border-stone-200 bg-white p-5">
               <div className="flex items-center gap-3">
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-purple-50 text-purple-600">

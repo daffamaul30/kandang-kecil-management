@@ -14,6 +14,36 @@ const allowed = [
   "settings",
 ];
 
+function validFeederSchedule(body: Record<string, unknown>) {
+  const feederName = String(body.feederName || "").trim();
+  const time = String(body.time || "");
+  const motor1Duration = Number(body.motor1Duration);
+  const motor2Duration = Number(body.motor2Duration);
+
+  const validTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
+
+  if (!feederName) return false;
+  if (!validTime) return false;
+
+  if (
+    !Number.isInteger(motor1Duration) ||
+    motor1Duration < 1 ||
+    motor1Duration > 3600
+  ) {
+    return false;
+  }
+
+  if (
+    !Number.isInteger(motor2Duration) ||
+    motor2Duration < 1 ||
+    motor2Duration > 3600
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ collection: string }> },
@@ -37,9 +67,7 @@ export async function GET(
     .limit(500)
     .toArray();
 
-  return NextResponse.json(
-    rows.map((x) => ({ ...x, _id: String(x._id) })),
-  );
+  return NextResponse.json(rows.map((x) => ({ ...x, _id: String(x._id) })));
 }
 
 export async function POST(
@@ -87,7 +115,6 @@ export async function POST(
       const cycleId = String(active!._id);
       const cycleName = active!.name;
 
-      // Cari catatan produksi dengan siklus, tanggal, dan koloni yang sama.
       const existing = await d.collection(collection).findOne({
         cycleId,
         date,
@@ -145,6 +172,24 @@ export async function POST(
       body.amount = Number(body.amount || 0);
     }
 
+    if (collection === "feederSchedules") {
+      if (!validFeederSchedule(body)) {
+        return NextResponse.json(
+          {
+            error:
+              "Nama jadwal, waktu, dan durasi kedua motor harus valid. Durasi harus 1–3600 detik.",
+          },
+          { status: 400 },
+        );
+      }
+
+      body.feederName = String(body.feederName).trim();
+      body.time = String(body.time);
+      body.enabled = body.enabled === true || body.enabled === "true";
+      body.motor1Duration = Number(body.motor1Duration);
+      body.motor2Duration = Number(body.motor2Duration);
+    }
+
     body.createdAt = now;
 
     const result = await d.collection(collection).insertOne(body);
@@ -156,10 +201,7 @@ export async function POST(
   } catch (error) {
     console.error("POST data error:", error);
 
-    return NextResponse.json(
-      { error: "Data tidak valid" },
-      { status: 400 },
-    );
+    return NextResponse.json({ error: "Data tidak valid" }, { status: 400 });
   }
 }
 
@@ -173,7 +215,7 @@ export async function PATCH(
 
   const { collection } = await params;
 
-  if (collection !== "eggProductions") {
+  if (collection !== "eggProductions" && collection !== "feederSchedules") {
     return NextResponse.json(
       { error: "Edit tidak diizinkan untuk collection ini." },
       { status: 400 },
@@ -182,6 +224,60 @@ export async function PATCH(
 
   try {
     const body = await req.json();
+
+    if (collection === "feederSchedules") {
+      const { _id } = body;
+
+      if (!_id || !ObjectId.isValid(_id)) {
+        return NextResponse.json(
+          { error: "ID jadwal tidak valid." },
+          { status: 400 },
+        );
+      }
+
+      if (!validFeederSchedule(body)) {
+        return NextResponse.json(
+          {
+            error:
+              "Nama jadwal, waktu, dan durasi kedua motor harus valid. Durasi harus 1–3600 detik.",
+          },
+          { status: 400 },
+        );
+      }
+
+      const d = await db();
+      const id = new ObjectId(_id);
+
+      const existing = await d.collection(collection).findOne({
+        _id: id,
+      });
+
+      if (!existing) {
+        return NextResponse.json(
+          { error: "Jadwal tidak ditemukan." },
+          { status: 404 },
+        );
+      }
+
+      await d.collection(collection).updateOne(
+        { _id: id },
+        {
+          $set: {
+            feederName: String(body.feederName).trim(),
+            time: String(body.time),
+            enabled: body.enabled === true || body.enabled === "true",
+            motor1Duration: Number(body.motor1Duration),
+            motor2Duration: Number(body.motor2Duration),
+            updatedAt: new Date(),
+          },
+        },
+      );
+
+      return NextResponse.json({
+        ok: true,
+        message: "Jadwal berhasil diperbarui.",
+      });
+    }
 
     const { _id, date, colonyName, count } = body;
 
@@ -218,8 +314,6 @@ export async function PATCH(
       );
     }
 
-    // Pastikan tidak ada catatan lain yang memiliki tanggal dan koloni sama
-    // dalam siklus yang sama.
     const duplicate = await d.collection(collection).findOne({
       _id: { $ne: id },
       cycleId: existing.cycleId,
@@ -254,10 +348,10 @@ export async function PATCH(
       message: "Catatan produksi berhasil diperbarui.",
     });
   } catch (error) {
-    console.error("PATCH production error:", error);
+    console.error("PATCH data error:", error);
 
     return NextResponse.json(
-      { error: "Gagal memperbarui catatan produksi." },
+      { error: "Gagal memperbarui data." },
       { status: 500 },
     );
   }
@@ -292,9 +386,6 @@ export async function DELETE(
 
     return NextResponse.json({ ok: true });
   } catch {
-    return NextResponse.json(
-      { error: "ID tidak valid" },
-      { status: 400 },
-    );
+    return NextResponse.json({ error: "ID tidak valid" }, { status: 400 });
   }
 }
