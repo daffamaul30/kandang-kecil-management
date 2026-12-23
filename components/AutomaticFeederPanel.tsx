@@ -7,7 +7,8 @@ import { useMqttTelemetry } from "@/lib/mqtt/useMqttTelemetry";
 export default function AutomaticFeederPanel() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
-  const { device } = useMqttTelemetry();
+
+  const { device, sensors } = useMqttTelemetry();
 
   const handleFeed = async () => {
     setLoading(true);
@@ -114,36 +115,40 @@ export default function AutomaticFeederPanel() {
       </section>
 
       {/* SISA PAKAN */}
+      {/* MONITORING JARAK SENSOR */}
       <div className="grid gap-4 sm:grid-cols-2">
-        {[1, 2].map((wadah) => (
-          <section
-            key={wadah}
-            className="rounded-2xl border border-brand-100 bg-white p-5 shadow-soft"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="font-semibold text-brand-900">Wadah {wadah}</h3>
+        {[1, 2].map((wadah) => {
+          const distance = wadah === 1 ? sensors?.sensor1 : sensors?.sensor2;
 
-              <span className="rounded-xl bg-orange-50 p-2 text-orange-700">
-                <Wheat size={20} />
-              </span>
-            </div>
+          return (
+            <section
+              key={wadah}
+              className="rounded-2xl border border-brand-100 bg-white p-5 shadow-soft"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="font-semibold text-brand-900">Wadah {wadah}</h3>
 
-            <p className="mt-5 text-sm text-stone-500">Sisa pakan</p>
+                <span className="rounded-xl bg-orange-50 p-2 text-orange-700">
+                  <Wheat size={20} />
+                </span>
+              </div>
 
-            <p className="mt-1 text-3xl font-bold text-brand-900">--%</p>
+              <p className="mt-5 text-sm text-stone-500">
+                Jarak sensor ultrasonic
+              </p>
 
-            <div className="mt-4 h-3 w-full overflow-hidden rounded-full bg-stone-100">
-              <div
-                className="h-full rounded-full bg-orange-500"
-                style={{ width: "0%" }}
-              />
-            </div>
+              <p className="mt-1 text-3xl font-bold text-brand-900">
+                {typeof distance === "number" ? `${distance} cm` : "-- cm"}
+              </p>
 
-            <p className="mt-3 text-xs text-stone-400">
-              Data sensor belum terhubung.
-            </p>
-          </section>
-        ))}
+              <p className="mt-3 text-xs text-stone-400">
+                {typeof distance === "number"
+                  ? "Data sensor diterima"
+                  : "Menunggu data sensor"}
+              </p>
+            </section>
+          );
+        })}
       </div>
 
       {/* RIWAYAT PEMBERIAN PAKAN */}
