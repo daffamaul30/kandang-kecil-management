@@ -16,9 +16,7 @@ export type MqttCommand = "start" | "stop" | "heartbeat";
 const handlers = new Set<MqttMessageHandler>();
 
 export function connectMqtt(): MqttClient {
-  if (client) {
-    return client;
-  }
+  if (client) return client;
 
   client = mqtt.connect(mqttConfig.url, {
     username: mqttConfig.username,
@@ -32,18 +30,18 @@ export function connectMqtt(): MqttClient {
   client.on("connect", () => {
     console.log("[MQTT] Terhubung ke EMQX.");
 
-    // Website hanya subscribe ke topic telemetry.
-    const telemetryTopics = [
+    const topics = [
       MQTT_TOPICS.STATUS,
       MQTT_TOPICS.SENSORS,
       MQTT_TOPICS.RTC,
+      MQTT_TOPICS.ACK,
     ];
 
-    client?.subscribe(telemetryTopics, { qos: 0 }, (error) => {
+    client?.subscribe(topics, { qos: 0 }, (error) => {
       if (error) {
         console.error("[MQTT] Gagal subscribe:", error);
       } else {
-        console.log("[MQTT] Berhasil subscribe telemetry.");
+        console.log("[MQTT] Berhasil subscribe telemetry dan ACK.");
       }
     });
   });
@@ -81,13 +79,24 @@ export function connectMqtt(): MqttClient {
   return client;
 }
 
-export function publishMqttCommand(command: MqttCommand): boolean {
+export function publishMqttCommand(
+  command: MqttCommand,
+  requestId?: string,
+): boolean {
   if (!client || !client.connected) {
     console.error("[MQTT] Perintah tidak dikirim. Broker belum terhubung.");
     return false;
   }
 
-  const payload = JSON.stringify({ command });
+  if (command !== "heartbeat" && !requestId) {
+    console.error("[MQTT] Request ID wajib untuk start dan stop.");
+    return false;
+  }
+
+  const payload = JSON.stringify({
+    command,
+    ...(command !== "heartbeat" ? { requestId } : {}),
+  });
 
   client.publish(
     MQTT_TOPICS.COMMAND,

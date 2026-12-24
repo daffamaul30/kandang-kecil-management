@@ -31,17 +31,29 @@ function calculateFeedPercentage(
   return Math.round(Math.max(0, Math.min(100, percentage)));
 }
 
+type PendingCommand = {
+  requestId: string;
+  command: "start" | "stop";
+};
+
+function createRequestId() {
+  return `web-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
 export default function AutomaticFeederPanel() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [manualActive, setManualActive] = useState(false);
+  const [pendingCommand, setPendingCommand] = useState<PendingCommand | null>(
+    null,
+  );
 
-  const { device, sensors } = useMqttTelemetry();
+  const { connected, device, sensors, lastAck } = useMqttTelemetry();
 
   const handleFeed = () => {
-    setMessage("");
+    if (loading || pendingCommand) return;
 
-    if (loading) return;
+    setMessage("");
 
     if (!manualActive) {
       if (device?.status !== "online") {
@@ -49,37 +61,97 @@ export default function AutomaticFeederPanel() {
         return;
       }
 
-      setLoading(true);
-
-      const sent = publishMqttCommand("start");
-
-      setLoading(false);
-
-      if (sent) {
-        setManualActive(true);
-        setMessage(
-          "Perintah mulai dikirim. Menunggu perangkat menjalankan motor.",
-        );
-      } else {
-        setMessage("Gagal mengirim perintah. Periksa koneksi MQTT website.");
+      if (!connected) {
+        setMessage("Koneksi MQTT website belum terhubung.");
+        return;
       }
+
+      const requestId = createRequestId();
+
+      const sent = publishMqttCommand("start", requestId);
+
+      if (!sent) {
+        setMessage("Gagal mengirim perintah mulai.");
+        return;
+      }
+
+      setPendingCommand({
+        requestId,
+        command: "start",
+      });
+
+      setLoading(true);
+      setMessage("Perintah mulai dikirim. Menunggu konfirmasi ESP32.");
 
       return;
     }
 
-    setLoading(true);
-
-    const sent = publishMqttCommand("stop");
-
-    setLoading(false);
+    // Hentikan heartbeat segera setelah pengguna meminta STOP.
     setManualActive(false);
 
-    setMessage(
-      sent
-        ? "Perintah berhenti dikirim."
-        : "Koneksi MQTT terputus. Sesi akan dihentikan oleh pengaman heartbeat.",
-    );
+    const requestId = createRequestId();
+
+    const sent = publishMqttCommand("stop", requestId);
+
+    if (!sent) {
+      setMessage(
+        "Perintah berhenti tidak terkirim. Pengaman heartbeat ESP32 akan menghentikan motor.",
+      );
+      return;
+    }
+
+    setPendingCommand({
+      requestId,
+      command: "stop",
+    });
+
+    setLoading(true);
+    setMessage("Perintah berhenti dikirim. Menunggu konfirmasi ESP32.");
   };
+
+  useEffect(() => {
+    if (!pendingCommand || !lastAck) return;
+
+    if (lastAck.requestId !== pendingCommand.requestId) return;
+
+    if (lastAck.command !== pendingCommand.command) return;
+
+    setLoading(false);
+    setPendingCommand(null);
+
+    if (pendingCommand.command === "start" && lastAck.status === "started") {
+      setManualActive(true);
+      setMessage(lastAck.message || "Motor berhasil dijalankan.");
+      return;
+    }
+
+    if (pendingCommand.command === "stop" && lastAck.status === "stopped") {
+      setManualActive(false);
+      setMessage(lastAck.message || "Motor berhasil dihentikan.");
+      return;
+    }
+
+    setManualActive(false);
+    setMessage(lastAck.message || "Perintah ditolak oleh perangkat ESP32.");
+  }, [lastAck, pendingCommand]);
+
+  useEffect(() => {
+    if (!pendingCommand) return;
+
+    const timeout = setTimeout(() => {
+      setLoading(false);
+      setPendingCommand(null);
+      setManualActive(false);
+
+      setMessage(
+        pendingCommand.command === "start"
+          ? "Tidak ada konfirmasi START dari ESP32. Perangkat akan menghentikan sesi secara otomatis jika heartbeat tidak diterima."
+          : "Tidak ada konfirmasi STOP dari ESP32. Periksa status perangkat.",
+      );
+    }, 3000);
+
+    return () => clearTimeout(timeout);
+  }, [pendingCommand]);
 
   // Heartbeat setiap 1,5 detik.
   // Sesi website otomatis dihentikan sebelum batas 10 detik.
@@ -98,11 +170,27 @@ export default function AutomaticFeederPanel() {
     }, 1500);
 
     const safetyTimeout = setTimeout(() => {
-      publishMqttCommand("stop");
       setManualActive(false);
-      setMessage(
-        "Batas waktu manual 10 detik tercapai. Perintah berhenti dikirim.",
-      );
+
+      const requestId = createRequestId();
+
+      const sent = publishMqttCommand("stop", requestId);
+
+      if (sent) {
+        setPendingCommand({
+          requestId,
+          command: "stop",
+        });
+
+        setLoading(true);
+        setMessage(
+          "Batas waktu manual tercapai. Menunggu konfirmasi penghentian motor.",
+        );
+      } else {
+        setMessage(
+          "Batas waktu manual tercapai. Pengaman internal ESP32 akan menghentikan motor.",
+        );
+      }
     }, 9500);
 
     return () => {
@@ -183,7 +271,11 @@ export default function AutomaticFeederPanel() {
           <button
             type="button"
             onClick={handleFeed}
-            disabled={loading || (!manualActive && device?.status !== "online")}
+            disabled={
+              loading ||
+              pendingCommand !== null ||
+              (!manualActive && (!connected || device?.status !== "online"))
+            }
             title={manualActive ? "Berhenti" : "Mulai"}
             className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-60 ${
               manualActive
@@ -198,6 +290,8 @@ export default function AutomaticFeederPanel() {
             ) : (
               <HandHelping size={18} />
             )}
+
+            {loading ? "Memproses..." : manualActive ? "Berhenti" : "Mulai"}
 
             {manualActive ? "Berhenti" : "Mulai"}
           </button>

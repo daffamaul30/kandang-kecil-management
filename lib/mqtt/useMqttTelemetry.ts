@@ -25,12 +25,20 @@ export interface RTCData {
   time?: string;
 }
 
+export interface MqttAck {
+  requestId: string;
+  command: "start" | "stop";
+  status: "started" | "stopped" | "rejected";
+  message?: string;
+}
+
 export function useMqttTelemetry() {
   const [connected, setConnected] = useState(false);
   const [device, setDevice] = useState<DeviceStatus | null>(null);
   const [sensors, setSensors] = useState<SensorData | null>(null);
   const [rtc, setRtc] = useState<RTCData | null>(null);
   const [lastSeenAt, setLastSeenAt] = useState<Date | null>(null);
+  const [lastAck, setLastAck] = useState<MqttAck | null>(null);
 
   useEffect(() => {
     const mqttClient = connectMqtt();
@@ -65,10 +73,23 @@ export function useMqttTelemetry() {
       if (topic === MQTT_TOPICS.RTC) {
         setRtc(payload as unknown as RTCData);
       }
+
+      if (topic === MQTT_TOPICS.ACK) {
+        if (
+          typeof payload.requestId === "string" &&
+          (payload.command === "start" || payload.command === "stop") &&
+          (payload.status === "started" ||
+            payload.status === "stopped" ||
+            payload.status === "rejected")
+        ) {
+          setLastAck(payload as unknown as MqttAck);
+        }
+      }
     });
 
     return () => {
       unsubscribe();
+
       mqttClient.removeListener("connect", updateConnection);
       mqttClient.removeListener("close", updateConnection);
       mqttClient.removeListener("offline", updateConnection);
@@ -81,5 +102,6 @@ export function useMqttTelemetry() {
     sensors,
     rtc,
     lastSeenAt,
+    lastAck,
   };
 }
