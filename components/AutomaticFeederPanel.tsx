@@ -4,6 +4,32 @@ import { useState } from "react";
 import { Wheat, Power, HandHelping, LoaderCircle } from "lucide-react";
 import { useMqttTelemetry } from "@/lib/mqtt/useMqttTelemetry";
 
+const FEEDER_CALIBRATION = {
+  1: {
+    emptyDistance: 30,
+    fullDistance: 5,
+  },
+  2: {
+    emptyDistance: 30,
+    fullDistance: 5,
+  },
+} as const;
+
+function calculateFeedPercentage(
+  distance: number,
+  emptyDistance: number,
+  fullDistance: number,
+) {
+  if (!Number.isFinite(distance) || distance <= 0) {
+    return null;
+  }
+
+  const percentage =
+    ((emptyDistance - distance) / (emptyDistance - fullDistance)) * 100;
+
+  return Math.round(Math.max(0, Math.min(100, percentage)));
+}
+
 export default function AutomaticFeederPanel() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
@@ -115,10 +141,58 @@ export default function AutomaticFeederPanel() {
       </section>
 
       {/* SISA PAKAN */}
-      {/* MONITORING JARAK SENSOR */}
+      {/* MONITORING SISA PAKAN */}
       <div className="grid gap-4 sm:grid-cols-2">
         {[1, 2].map((wadah) => {
           const distance = wadah === 1 ? sensors?.sensor1 : sensors?.sensor2;
+
+          const calibration =
+            FEEDER_CALIBRATION[wadah as keyof typeof FEEDER_CALIBRATION];
+
+          const percentage =
+            typeof distance === "number"
+              ? calculateFeedPercentage(
+                  distance,
+                  calibration.emptyDistance,
+                  calibration.fullDistance,
+                )
+              : null;
+
+          const category =
+            percentage === null
+              ? {
+                  label: "Sensor tidak tersedia",
+                  color: "text-stone-500",
+                  bar: "bg-stone-400",
+                  background: "bg-stone-100",
+                }
+              : percentage >= 70
+                ? {
+                    label: "Pakan banyak",
+                    color: "text-green-700",
+                    bar: "bg-green-500",
+                    background: "bg-green-50",
+                  }
+                : percentage >= 30
+                  ? {
+                      label: "Pakan sedang",
+                      color: "text-amber-700",
+                      bar: "bg-amber-500",
+                      background: "bg-amber-50",
+                    }
+                  : percentage > 0
+                    ? {
+                        label: "Pakan hampir habis",
+                        color: "text-red-700",
+                        bar: "bg-red-500",
+                        background: "bg-red-50",
+                      }
+                    : {
+                        label: "Wadah kosong",
+                        color: "text-red-700",
+                        bar: "bg-red-500",
+                        background: "bg-red-50",
+                      };
 
           return (
             <section
@@ -133,18 +207,29 @@ export default function AutomaticFeederPanel() {
                 </span>
               </div>
 
-              <p className="mt-5 text-sm text-stone-500">
-                Jarak sensor ultrasonic
+              <p className="mt-5 text-sm text-stone-500">Sisa pakan</p>
+
+              <p className={`mt-1 text-3xl font-bold ${category.color}`}>
+                {percentage !== null ? `${percentage}%` : "--"}
               </p>
 
-              <p className="mt-1 text-3xl font-bold text-brand-900">
-                {typeof distance === "number" ? `${distance} cm` : "-- cm"}
+              <div className="mt-3 h-3 w-full overflow-hidden rounded-full bg-stone-100">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${category.bar}`}
+                  style={{
+                    width: `${percentage ?? 0}%`,
+                  }}
+                />
+              </div>
+
+              <p className={`mt-3 text-xs font-medium ${category.color}`}>
+                {category.label}
               </p>
 
-              <p className="mt-3 text-xs text-stone-400">
-                {typeof distance === "number"
-                  ? "Data sensor diterima"
-                  : "Menunggu data sensor"}
+              <p className="mt-1 text-xs text-stone-400">
+                {percentage !== null
+                  ? `Jarak sensor: ${distance} cm`
+                  : "Periksa sensor dan koneksinya"}
               </p>
             </section>
           );
