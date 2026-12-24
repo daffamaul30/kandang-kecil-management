@@ -36,8 +36,61 @@ type PendingCommand = {
   command: "start" | "stop";
 };
 
+type FeedingHistory = {
+  id: string;
+  feederName: string;
+  source: "automatic" | "physical" | "website";
+  scheduleId: string | null;
+  startedAt: string;
+  completedAt: string;
+  motor1Duration: number;
+  motor2Duration: number;
+  status: "completed" | "interrupted";
+};
+
 function createRequestId() {
   return `web-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function formatDate(value: string) {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "-";
+  }
+
+  return date.toLocaleDateString("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function formatTime(value: string) {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "-";
+  }
+
+  return date.toLocaleTimeString("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
+function getSourceLabel(source: FeedingHistory["source"]) {
+  switch (source) {
+    case "automatic":
+      return "Otomatis";
+    case "physical":
+      return "Tombol fisik";
+    case "website":
+      return "Website";
+    default:
+      return source;
+  }
 }
 
 export default function AutomaticFeederPanel() {
@@ -48,7 +101,70 @@ export default function AutomaticFeederPanel() {
     null,
   );
 
+  const [history, setHistory] = useState<FeedingHistory[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState("");
+
   const { connected, device, sensors, lastAck } = useMqttTelemetry();
+
+  // ======================================
+  // AMBIL RIWAYAT PEMBERIAN PAKAN
+  // ======================================
+
+  useEffect(() => {
+    let active = true;
+
+    const fetchHistory = async () => {
+      try {
+        const response = await fetch("/api/device/history", {
+          method: "GET",
+          cache: "no-store",
+        });
+
+        if (!response.ok) {
+          throw new Error(
+            response.status === 401
+              ? "Sesi login berakhir. Silakan login kembali."
+              : "Gagal mengambil riwayat pemberian pakan.",
+          );
+        }
+
+        const data = await response.json();
+
+        if (!active) return;
+
+        setHistory(Array.isArray(data.history) ? data.history : []);
+
+        setHistoryError("");
+      } catch (error) {
+        if (!active) return;
+
+        setHistoryError(
+          error instanceof Error
+            ? error.message
+            : "Terjadi kesalahan saat mengambil riwayat.",
+        );
+      } finally {
+        if (active) {
+          setHistoryLoading(false);
+        }
+      }
+    };
+
+    fetchHistory();
+
+    // Perbarui riwayat setiap 15 detik.
+    const interval = setInterval(fetchHistory, 15000);
+
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, []);
+
+  // ======================================
+  // KONTROL PAKAN MANUAL
+  // ======================================
 
   const handleFeed = () => {
     if (loading || pendingCommand) return;
@@ -109,6 +225,10 @@ export default function AutomaticFeederPanel() {
     setMessage("Perintah berhenti dikirim. Menunggu konfirmasi ESP32.");
   };
 
+  // ======================================
+  // KONFIRMASI MQTT
+  // ======================================
+
   useEffect(() => {
     if (!pendingCommand || !lastAck) return;
 
@@ -135,6 +255,10 @@ export default function AutomaticFeederPanel() {
     setMessage(lastAck.message || "Perintah ditolak oleh perangkat ESP32.");
   }, [lastAck, pendingCommand]);
 
+  // ======================================
+  // TIMEOUT PERINTAH MQTT
+  // ======================================
+
   useEffect(() => {
     if (!pendingCommand) return;
 
@@ -152,6 +276,10 @@ export default function AutomaticFeederPanel() {
 
     return () => clearTimeout(timeout);
   }, [pendingCommand]);
+
+  // ======================================
+  // HEARTBEAT MANUAL
+  // ======================================
 
   // Heartbeat setiap 1,5 detik.
   // Sesi website otomatis dihentikan sebelum batas 10 detik.
@@ -198,6 +326,10 @@ export default function AutomaticFeederPanel() {
       clearTimeout(safetyTimeout);
     };
   }, [manualActive]);
+
+  // ======================================
+  // TAMPILAN
+  // ======================================
 
   return (
     <div className="space-y-6">
@@ -292,8 +424,6 @@ export default function AutomaticFeederPanel() {
             )}
 
             {loading ? "Memproses..." : manualActive ? "Berhenti" : "Mulai"}
-
-            {manualActive ? "Berhenti" : "Mulai"}
           </button>
         </div>
 
@@ -304,7 +434,6 @@ export default function AutomaticFeederPanel() {
         )}
       </section>
 
-      {/* SISA PAKAN */}
       {/* MONITORING SISA PAKAN */}
       <div className="grid gap-4 sm:grid-cols-2">
         {[1, 2].map((wadah) => {
@@ -328,34 +457,29 @@ export default function AutomaticFeederPanel() {
                   label: "Sensor tidak tersedia",
                   color: "text-stone-500",
                   bar: "bg-stone-400",
-                  background: "bg-stone-100",
                 }
               : percentage >= 70
                 ? {
                     label: "Pakan banyak",
                     color: "text-green-700",
                     bar: "bg-green-500",
-                    background: "bg-green-50",
                   }
                 : percentage >= 30
                   ? {
                       label: "Pakan sedang",
                       color: "text-amber-700",
                       bar: "bg-amber-500",
-                      background: "bg-amber-50",
                     }
                   : percentage > 0
                     ? {
                         label: "Pakan hampir habis",
                         color: "text-red-700",
                         bar: "bg-red-500",
-                        background: "bg-red-50",
                       }
                     : {
                         label: "Wadah kosong",
                         color: "text-red-700",
                         bar: "bg-red-500",
-                        background: "bg-red-50",
                       };
 
           return (
@@ -402,31 +526,100 @@ export default function AutomaticFeederPanel() {
 
       {/* RIWAYAT PEMBERIAN PAKAN */}
       <section className="rounded-2xl border border-brand-100 bg-white p-5 shadow-soft">
-        <h3 className="font-semibold text-brand-900">
-          Riwayat Pemberian Pakan
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-semibold text-brand-900">
+              Riwayat Pemberian Pakan
+            </h3>
 
-        <p className="mt-1 text-sm text-stone-500">
-          Catatan pemberian pakan dari automatic feeder.
-        </p>
+            <p className="mt-1 text-sm text-stone-500">
+              Catatan pemberian pakan dari automatic feeder.
+            </p>
+          </div>
+
+          <span className="text-xs text-stone-400">
+            Maksimal 100 catatan terbaru
+          </span>
+        </div>
+
+        {historyError && (
+          <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">
+            {historyError}
+          </p>
+        )}
 
         <div className="mt-5 overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[850px] text-sm">
             <thead>
               <tr className="border-b border-stone-200 text-left text-stone-500">
                 <th className="py-3 pr-4">Tanggal</th>
-                <th className="py-3 pr-4">Waktu</th>
+                <th className="py-3 pr-4">Waktu selesai</th>
                 <th className="py-3 pr-4">Wadah</th>
-                <th className="py-3 text-right">Jumlah</th>
+                <th className="py-3 pr-4">Sumber</th>
+                <th className="py-3 pr-4 text-right">Motor 1</th>
+                <th className="py-3 pr-4 text-right">Motor 2</th>
+                <th className="py-3 text-center">Status</th>
               </tr>
             </thead>
 
             <tbody>
-              <tr>
-                <td colSpan={4} className="py-6 text-center text-stone-400">
-                  Riwayat pemberian pakan akan ditampilkan di sini.
-                </td>
-              </tr>
+              {historyLoading ? (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center text-stone-400">
+                    <span className="inline-flex items-center gap-2">
+                      <LoaderCircle size={16} className="animate-spin" />
+                      Memuat riwayat...
+                    </span>
+                  </td>
+                </tr>
+              ) : history.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center text-stone-400">
+                    Belum ada riwayat pemberian pakan.
+                  </td>
+                </tr>
+              ) : (
+                history.map((item) => (
+                  <tr
+                    key={item.id}
+                    className="border-b border-stone-100 last:border-0"
+                  >
+                    <td className="py-3 pr-4 whitespace-nowrap">
+                      {formatDate(item.completedAt)}
+                    </td>
+
+                    <td className="py-3 pr-4 whitespace-nowrap">
+                      {formatTime(item.completedAt)}
+                    </td>
+
+                    <td className="py-3 pr-4">{item.feederName || "-"}</td>
+
+                    <td className="py-3 pr-4 whitespace-nowrap">
+                      {getSourceLabel(item.source)}
+                    </td>
+
+                    <td className="py-3 pr-4 text-right whitespace-nowrap">
+                      {item.motor1Duration} detik
+                    </td>
+
+                    <td className="py-3 pr-4 text-right whitespace-nowrap">
+                      {item.motor2Duration} detik
+                    </td>
+
+                    <td className="py-3 text-center">
+                      <span
+                        className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${
+                          item.status === "completed"
+                            ? "bg-green-50 text-green-700"
+                            : "bg-red-50 text-red-700"
+                        }`}
+                      >
+                        {item.status === "completed" ? "Selesai" : "Terhenti"}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
