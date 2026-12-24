@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Wheat, Power, HandHelping, LoaderCircle } from "lucide-react";
 import { useMqttTelemetry } from "@/lib/mqtt/useMqttTelemetry";
+import { publishMqttCommand } from "@/lib/mqtt/client";
 
 const FEEDER_CALIBRATION = {
   1: {
@@ -33,20 +34,82 @@ function calculateFeedPercentage(
 export default function AutomaticFeederPanel() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
+  const [manualActive, setManualActive] = useState(false);
 
   const { device, sensors } = useMqttTelemetry();
 
-  const handleFeed = async () => {
-    setLoading(true);
+  const handleFeed = () => {
     setMessage("");
 
-    // Placeholder sebelum integrasi ESP32
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    if (loading) return;
 
-    setMessage("Kontrol pemberian pakan belum terhubung ke perangkat ESP32.");
+    if (!manualActive) {
+      if (device?.status !== "online") {
+        setMessage("Perangkat ESP32 sedang offline.");
+        return;
+      }
+
+      setLoading(true);
+
+      const sent = publishMqttCommand("start");
+
+      setLoading(false);
+
+      if (sent) {
+        setManualActive(true);
+        setMessage(
+          "Perintah mulai dikirim. Menunggu perangkat menjalankan motor.",
+        );
+      } else {
+        setMessage("Gagal mengirim perintah. Periksa koneksi MQTT website.");
+      }
+
+      return;
+    }
+
+    setLoading(true);
+
+    const sent = publishMqttCommand("stop");
 
     setLoading(false);
+    setManualActive(false);
+
+    setMessage(
+      sent
+        ? "Perintah berhenti dikirim."
+        : "Koneksi MQTT terputus. Sesi akan dihentikan oleh pengaman heartbeat.",
+    );
   };
+
+  // Heartbeat setiap 1,5 detik.
+  // Sesi website otomatis dihentikan sebelum batas 10 detik.
+  useEffect(() => {
+    if (!manualActive) return;
+
+    const heartbeatInterval = setInterval(() => {
+      const sent = publishMqttCommand("heartbeat");
+
+      if (!sent) {
+        setManualActive(false);
+        setMessage(
+          "Koneksi MQTT terputus. Pengaman perangkat akan menghentikan motor.",
+        );
+      }
+    }, 1500);
+
+    const safetyTimeout = setTimeout(() => {
+      publishMqttCommand("stop");
+      setManualActive(false);
+      setMessage(
+        "Batas waktu manual 10 detik tercapai. Perintah berhenti dikirim.",
+      );
+    }, 9500);
+
+    return () => {
+      clearInterval(heartbeatInterval);
+      clearTimeout(safetyTimeout);
+    };
+  }, [manualActive]);
 
   return (
     <div className="space-y-6">
@@ -120,16 +183,23 @@ export default function AutomaticFeederPanel() {
           <button
             type="button"
             onClick={handleFeed}
-            disabled={loading}
-            title="Beri Pakan Sekarang"
-            aria-label="Beri Pakan Sekarang"
-            className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-orange-600 text-white transition hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={loading || (!manualActive && device?.status !== "online")}
+            title={manualActive ? "Berhenti" : "Mulai"}
+            className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-60 ${
+              manualActive
+                ? "bg-red-600 hover:bg-red-700"
+                : "bg-orange-600 hover:bg-orange-700"
+            }`}
           >
             {loading ? (
-              <LoaderCircle size={20} className="animate-spin" />
+              <LoaderCircle size={18} className="animate-spin" />
+            ) : manualActive ? (
+              <Power size={18} />
             ) : (
-              <HandHelping size={22} />
+              <HandHelping size={18} />
             )}
+
+            {manualActive ? "Berhenti" : "Mulai"}
           </button>
         </div>
 
